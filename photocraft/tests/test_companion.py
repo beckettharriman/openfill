@@ -4523,3 +4523,12 @@ class UpscaleAndCustomWorkflowTests(unittest.TestCase):
         keys = {key: kind for key, _label, kind in panels.SETTINGS}
         self.assertIs(keys["custom_workflow"], str)
         self.assertIs(keys["custom_workflow_inputs"], str)
+
+    def test_web_page_shows_install_for_missing_nodes(self):
+        from openfill_photocraft import web
+
+        page = (Path(web.__file__).with_name("static") / "index.html").read_text(encoding="utf-8")
+        self.assertIn("missing_nodes", page)
+        self.assertIn("Needs extra parts", page)
+        self.assertIn("/api/models/nodes", page)
+        self.assertIn("(r.partial||[]).length", page)
