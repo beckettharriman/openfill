@@ -4523,3 +4523,29 @@ class UpscaleAndCustomWorkflowTests(unittest.TestCase):
         keys = {key: kind for key, _label, kind in panels.SETTINGS}
         self.assertIs(keys["custom_workflow"], str)
         self.assertIs(keys["custom_workflow_inputs"], str)
+
+
+class PillCloseButtonTests(unittest.TestCase):
+    def test_pill_click_on_close_icon_hides_instead_of_expanding(self):
+        from types import SimpleNamespace
+
+        try:
+            from openfill_photocraft import bar as barmod
+            from openfill_photocraft import ui
+        except ImportError:
+            self.skipTest("no tkinter")
+
+        events = []
+        fake = barmod.Bar.__new__(barmod.Bar)
+        fake._pill_grab = (100, 100, 50, 50)
+        fake.hide = lambda: events.append("hide")
+        fake.expand = lambda: events.append("expand")
+
+        # Click on the right-edge close icon hides the panel/pill
+        fake._pill_release(SimpleNamespace(x_root=100, y_root=100, x=barmod.PILL_W - ui.px(10)))
+        self.assertEqual(events, ["hide"])
+
+        # Click elsewhere on the pill expands it as before
+        fake._pill_grab = (100, 100, 50, 50)
+        fake._pill_release(SimpleNamespace(x_root=100, y_root=100, x=ui.px(20)))
+        self.assertEqual(events, ["hide", "expand"])

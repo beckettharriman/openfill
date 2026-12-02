@@ -433,7 +433,9 @@ class Bar:
         self.root.resizable(False, False)
         self.frameless = ui.make_borderless(self.root)  # before it is tied to PhotoCraft or shown
         self.root.attributes("-topmost", True)  # dropped when tied to PhotoCraft (Windows)
-        self.root.protocol("WM_DELETE_WINDOW", self.collapse)  # closing folds it back to the strip
+        self.root.protocol(
+            "WM_DELETE_WINDOW", self.hide
+        )  # closing hides it; Filter > Plug-ins > OpenFill brings it back
         ui.own_tag(self.root).bind_class(ui.own_tag_name(self.root), "<Unmap>", self._unmapped, add="+")
         self.fonts = ui.fonts(self.root)
         self.small = self.fonts.small
@@ -658,8 +660,10 @@ class Bar:
         head = self.header = ui.frame(self.root, width=W, height=HEAD_H - 1)
         head.pack_propagate(False)
         head.pack(fill="x")
+        self.close_button = ui.IconButton(head, "close", self.hide)
+        self.close_button.pack(side="right", padx=ui.px((2, 10)))
         self.collapse_button = ui.IconButton(head, "collapse", self.collapse)
-        self.collapse_button.pack(side="right", padx=ui.px((2, 10)))
+        self.collapse_button.pack(side="right", padx=ui.px((2, 0)))
         self.gear_button = ui.IconButton(head, "gear", self.toggle_gear)
         self.gear_button.pack(side="right")
         self.head_tools = ui.frame(head)
@@ -719,8 +723,9 @@ class Bar:
         c.create_image(x, (h - dot) // 2, image=ui.dot(color, PANEL), anchor="nw")
         x += dot + ui.px(8)
         c.create_text(
-            x, h / 2, text=ui.ellipsize(status, f.small, w - ui.px(13) - x), font=f.small, fill=DIM, anchor="w"
+            x, h / 2, text=ui.ellipsize(status, f.small, w - ui.px(28) - x), font=f.small, fill=DIM, anchor="w"
         )
+        c.create_image(w - ui.px(14), h / 2, image=ui.icon("close", DIM, ui.px(12), PANEL), anchor="center")
         if fraction is not None:
             c.create_rectangle(1, h - 1 - ui.px(2), 1 + round((w - 2) * fraction), h - 1, outline="", fill=ACCENT)
         self.pill_text = status
@@ -737,7 +742,10 @@ class Bar:
         grab, self._pill_grab = self._pill_grab, None
         still = ui.px(4)
         if grab is None or (abs(event.x_root - grab[0]) < still and abs(event.y_root - grab[1]) < still):
-            self.expand()  # a click
+            if getattr(event, "x", 0) >= PILL_W - ui.px(26):
+                self.hide()
+            else:
+                self.expand()  # a click
             return
         self.pill.update_idletasks()  # a drag: remember where, relative to PhotoCraft
         right, bottom = self._anchor()
