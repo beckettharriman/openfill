@@ -155,7 +155,7 @@ class RemoteTree:
         if node.folder not in self.nodes:
             return True
         version = self.nodes[node.folder]
-        return node.bundled and version is not None and version != node.commit
+        return node.bundled and version is not None and not bundled_version_ok(version, node.commit)
 
 
 _REMOTE_TREES: list[RemoteTree] = []
@@ -251,6 +251,17 @@ BUNDLED_NODES = ("openfill-nodes",)
 BUNDLED_VERSION_FILE = "VERSION"
 
 
+def bundled_version_ok(installed: str, required: str) -> bool:
+    """True when OpenFill's node pack at version ``installed`` can run what needs ``required``.
+    The pack only ever adds nodes, so any newer version will do: an OpenFill update that adds
+    a node (version 3, OpenFillDetailMatch) keeps LaMa working on a ComfyUI that still runs
+    version 2, and OpenFill checks for the new node itself before using it."""
+    installed, required = str(installed).strip(), str(required).strip()
+    if installed.isdigit() and required.isdigit():
+        return int(installed) >= int(required)
+    return installed == required
+
+
 @dataclass(frozen=True)
 class NodeSpec:
     """A ComfyUI custom node pack, pinned to a commit (OpenFill's own: to its version)."""
@@ -279,7 +290,8 @@ def node_missing(custom_nodes_dir: Path | str, node: NodeSpec) -> bool:
     if not node.bundled:
         return False
     try:
-        return (folder / BUNDLED_VERSION_FILE).read_text(encoding="utf-8").strip() != node.commit
+        installed = (folder / BUNDLED_VERSION_FILE).read_text(encoding="utf-8").strip()
+        return not bundled_version_ok(installed, node.commit)
     except OSError:
         return True
 

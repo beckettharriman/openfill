@@ -12,6 +12,13 @@ pads the crop to a multiple of 8 and runs it 1:1 in one pass when it fits the gr
 memory, else in a few large overlapping windows at 1:1 with feathered blending (see
 plan.py), else once at the largest scale that fits.
 
+OpenFillDetailMatch: a large hole is filled at a smaller scale (geometry.NATIVE_LAMA_MAX_HOLE)
+so LaMa continues the pattern, and the fill is scaled back up, which leaves it soft next to
+sharp surroundings (#21). This node gives the scaled-up fill back the photo's own fine
+detail (grain, sand, foliage noise): it copies the high-frequency part of blocks of the
+known image around the hole into the hole, blended with soft windows and matched to the
+surroundings' strength. The fill's colours and shapes stay LaMa's.
+
 torch and ComfyUI are imported only when the node runs, so OpenFill's own tests can
 import plan.py without them.
 """
@@ -21,7 +28,7 @@ from __future__ import annotations
 import os
 import time
 
-VERSION = "2"
+VERSION = "3"
 
 # Graphics memory per working pixel of big-lama in fp32: about 650 bytes measured on an
 # RTX 2070 Max-Q (peak allocated minus the weights, 1.8 to 4.8 MP passes), with a margin.
@@ -61,8 +68,18 @@ def _stat(acc, name, device):
 def _plan_module():
     try:
         from . import plan
-    except ImportError:  # loaded as a plain module by a test
-        import plan  # type: ignore[no-redef]
+    except ImportError:  # loaded as a plain module by a test: plan.py next to this file
+        import importlib.util
+        import sys
+
+        plan = sys.modules.get("openfill_nodes_plan")
+        if plan is None:
+            spec = importlib.util.spec_from_file_location(
+                "openfill_nodes_plan", os.path.join(os.path.dirname(os.path.abspath(__file__)), "plan.py")
+            )
+            plan = importlib.util.module_from_spec(spec)
+            sys.modules["openfill_nodes_plan"] = plan
+            spec.loader.exec_module(plan)
     return plan
 
 
@@ -294,5 +311,127 @@ def _box(mask, radius: int):
     return (s2 / (n2.view(1, 1, -1, 1) * n1.view(1, 1, 1, -1))).to(mask.dtype)
 
 
-NODE_CLASS_MAPPINGS = {"OpenFillLamaNative": OpenFillLamaNative}
-NODE_DISPLAY_NAME_MAPPINGS = {"OpenFillLamaNative": "OpenFill LaMa (native resolution)"}
+class OpenFillDetailMatch:
+    CATEGORY = "inpaint"
+    RETURN_TYPES = ("IMAGE",)
+    RETURN_NAMES = ("image",)
+    FUNCTION = "run"
+    DESCRIPTION = "Gives a fill that was made at a smaller scale the fine detail of the image around it."
+
+    @classmethod
+    def INPUT_TYPES(cls):  # noqa: N802 - ComfyUI's name
+        return {
+            "required": {
+                "original": ("IMAGE",),
+                "filled": ("IMAGE",),
+                "mask": ("MASK",),
+                "scale": ("FLOAT", {"default": 0.25, "min": 0.01, "max": 1.0, "step": 0.001}),
+                "seed": ("INT", {"default": 0, "min": 0, "max": 0xFFFFFFFFFFFFFFFF}),
+            }
+        }
+
+    def run(self, original, filled, mask, scale, seed=0):
+        import torch
+
+        plan = _plan_module()
+        if original.dim() == 3:
+            original = original.unsqueeze(0)
+        if filled.dim() == 3:
+            filled = filled.unsqueeze(0)
+        if mask.dim() == 2:
+            mask = mask.unsqueeze(0)
+        if filled.shape[1:3] != original.shape[1:3] or mask.shape[1:3] != original.shape[1:3]:
+            raise ValueError("original, filled and mask must be the same size")
+        if scale >= plan.DETAIL_MIN_GAIN:  # filled at (nearly) full size: nothing was lost
+            return (filled,)
+        out = []
+        for i in range(filled.shape[0]):
+            m = mask[min(i, mask.shape[0] - 1)].float()
+            o = original[min(i, original.shape[0] - 1), :, :, :3].float()
+            f = filled[i, :, :, :3].float()
+            res = detail_match(o, f, m, float(scale), int(seed) + i)
+            if filled.shape[3] > 3:
+                res = torch.cat([res, filled[i, :, :, 3:]], dim=2)
+            out.append(res)
+        return (torch.stack(out),)
+
+
+def _gauss_blur(x, sigma):
+    """Gaussian blur of an HWC tensor (separable, reflect padding)."""
+    import math
+
+    import torch
+    import torch.nn.functional as F  # noqa: N812
+
+    radius = max(1, math.ceil(3 * sigma))
+    t = torch.arange(-radius, radius + 1, dtype=x.dtype, device=x.device)
+    k = torch.exp(-(t * t) / (2 * sigma * sigma))
+    k = k / k.sum()
+    c = x.shape[2]
+    y = x.permute(2, 0, 1).unsqueeze(0)  # 1CHW
+    pad_h = min(radius, y.shape[3] - 1)
+    pad_v = min(radius, y.shape[2] - 1)
+    if pad_h > 0:
+        y = F.pad(y, (pad_h, pad_h, 0, 0), mode="reflect")
+        y = F.conv2d(y, k[radius - pad_h : radius + pad_h + 1].view(1, 1, 1, -1).repeat(c, 1, 1, 1), groups=c)
+    if pad_v > 0:
+        y = F.pad(y, (0, 0, pad_v, pad_v), mode="reflect")
+        y = F.conv2d(y, k[radius - pad_v : radius + pad_v + 1].view(1, 1, -1, 1).repeat(c, 1, 1, 1), groups=c)
+    return y.squeeze(0).permute(1, 2, 0)
+
+
+def detail_match(original, filled, mask, scale, seed):
+    """``filled`` (HWC, 0..1) with the fine detail of ``original`` around the hole copied
+    into the hole (``mask`` HW, 1 = filled). See OpenFillDetailMatch."""
+    import torch
+
+    plan = _plan_module()
+    height, width = mask.shape
+    hole = mask >= 0.5
+    if not bool(hole.any()):
+        return filled
+    sigma = plan.detail_sigma(scale)
+    block = plan.detail_block(width, height)
+    detail_src = original - _gauss_blur(original, sigma)
+    # Blocks of the known image the detail may come from: none of their pixels in the hole.
+    integral = torch.zeros((height + 1, width + 1), dtype=torch.float64, device=mask.device)
+    integral[1:, 1:] = hole.double().cumsum(0).cumsum(1)
+    sources = plan.detail_sources(
+        width,
+        height,
+        block,
+        lambda x, y: float(
+            integral[y + block, x + block] - integral[y, x + block] - integral[y + block, x] + integral[y, x]
+        )
+        == 0.0,
+    )
+    ys, xs = torch.nonzero(hole, as_tuple=True)
+    targets = plan.detail_targets(int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max()), width, height, block)
+    if not sources or not targets:
+        return filled
+    gen = torch.Generator().manual_seed(int(seed) & 0xFFFFFFFF)
+    picks = torch.randint(len(sources), (len(targets),), generator=gen).tolist()
+    win = torch.hann_window(block + 2, periodic=False, dtype=filled.dtype, device=filled.device)[1:-1]
+    win = (win[:, None] * win[None, :]).unsqueeze(2)
+    acc = torch.zeros_like(filled)
+    weight = torch.zeros((height, width, 1), dtype=filled.dtype, device=filled.device)
+    for (tx, ty), k in zip(targets, picks, strict=True):
+        sx, sy = sources[k]
+        acc[ty : ty + block, tx : tx + block] += detail_src[sy : sy + block, sx : sx + block] * win
+        weight[ty : ty + block, tx : tx + block] += win
+    detail = torch.where(weight > 0, acc / weight.clamp_min(1e-6), torch.zeros_like(acc))
+    known = ~hole
+    # Averaging overlapping blocks weakens the detail: scale it back to the strength around the hole.
+    want = detail_src[known].std(0) if bool(known.any()) else torch.zeros(3)
+    have = detail[hole].std(0).clamp_min(1e-6)
+    gain = (want / have).clamp(max=plan.DETAIL_MAX_GAIN)
+    sharp = _gauss_blur(filled, sigma) + detail * gain
+    m = mask.clamp(0, 1).unsqueeze(2).to(filled.dtype)
+    return (filled * (1 - m) + sharp * m).clamp(0, 1)
+
+
+NODE_CLASS_MAPPINGS = {"OpenFillLamaNative": OpenFillLamaNative, "OpenFillDetailMatch": OpenFillDetailMatch}
+NODE_DISPLAY_NAME_MAPPINGS = {
+    "OpenFillLamaNative": "OpenFill LaMa (native resolution)",
+    "OpenFillDetailMatch": "OpenFill Detail Match",
+}

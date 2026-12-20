@@ -124,3 +124,51 @@ def window_order(windows: list[Box], known_fraction) -> list[int]:
         left.remove(best)
         done.append(best)
     return done
+
+
+# ------------------------------------------------------------ detail match ----
+# OpenFillDetailMatch (see __init__.py). Below this work scale a fill is given detail back;
+# at or above it the fill was made at (nearly) the image's own size.
+DETAIL_MIN_GAIN = 0.75
+DETAIL_MAX_GAIN = 4.0  # never amplify the copied detail more than this
+DETAIL_STRIDE = 8  # px between candidate source blocks
+
+
+def detail_sigma(scale: float) -> float:
+    """Blur radius that splits the fine detail a fill at ``scale`` lacks from the rest:
+    about the size of one working pixel at full size, 1 to 4 px."""
+    return min(4.0, max(1.0, 0.3 / max(scale, 1e-3)))
+
+
+def detail_block(width: int, height: int) -> int:
+    """Side of the copied blocks: 48 px, smaller on a small image."""
+    return max(8, min(48, min(width, height) // 4))
+
+
+def detail_sources(width: int, height: int, block: int, clear) -> list[tuple[int, int]]:
+    """Top-left corners of ``block`` px blocks inside the image that ``clear(x, y)`` says hold
+    no pixel of the hole, on a DETAIL_STRIDE grid."""
+    return [
+        (x, y)
+        for y in range(0, height - block + 1, DETAIL_STRIDE)
+        for x in range(0, width - block + 1, DETAIL_STRIDE)
+        if clear(x, y)
+    ]
+
+
+def detail_targets(x0: int, y0: int, x1: int, y1: int, width: int, height: int, block: int) -> list[tuple[int, int]]:
+    """Top-left corners of ``block`` px blocks, half a block apart, that cover the hole's
+    bounding box (inclusive ``x0..x1``, ``y0..y1``) and stay inside the image."""
+    if block > width or block > height:
+        return []
+    step = max(1, block // 2)
+
+    def starts(lo, hi, limit):
+        first = max(0, lo - step)
+        last = min(limit - block, hi)
+        out = list(range(first, last + 1, step))
+        if not out or out[-1] < last:
+            out.append(last)
+        return out
+
+    return [(x, y) for y in starts(y0, y1, height) for x in starts(x0, x1, width)]
