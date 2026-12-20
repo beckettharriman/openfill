@@ -4616,3 +4616,14 @@ class PillCloseButtonTests(unittest.TestCase):
         fake._pill_grab = (100, 100, 50, 50)
         fake._pill_release(SimpleNamespace(x_root=100, y_root=100, x=ui.px(20)))
         self.assertEqual(events, ["hide", "expand"])
+
+
+class WebModelsListTests(unittest.TestCase):
+    def test_web_page_shows_install_for_missing_nodes(self):
+        from openfill_photocraft import web
+
+        page = (Path(web.__file__).with_name("static") / "index.html").read_text(encoding="utf-8")
+        self.assertIn("missing_nodes", page)
+        self.assertIn("Needs extra parts", page)
+        self.assertIn("/api/models/nodes", page)
+        self.assertIn("(r.partial||[]).length", page)
