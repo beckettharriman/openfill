@@ -14,9 +14,15 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch or pull request cancels the run still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -27,11 +33,11 @@ jobs:
           - os: windows-latest
             python-version: "3.12"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10.4.2
       - name: Ruff lint
         run: uv tool run ruff@0.14.0 check .
       - name: Ruff format
@@ -46,13 +52,36 @@ jobs:
       - name: Patchy companion tests
         run: python -m unittest patchy/tests/test_companion.py -v
 
+  comfy-nodes:
+    # OpenFill's own ComfyUI nodes (comfy_nodes: native-resolution LaMa, Detail Match) on a
+    # CPU build of PyTorch. The other jobs have no torch, so these tests skip there.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: PyTorch (CPU)
+        run: python -m pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Node tests
+        run: |
+          python - <<'PY'
+          import sys, unittest
+          suite = unittest.defaultTestLoader.loadTestsFromName("tests.test_native_removal")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.skipped:
+              sys.exit(f"{len(result.skipped)} node test(s) skipped although torch is installed")
+          sys.exit(not result.wasSuccessful())
+          PY
+
   comfy-archives:
     # Every ComfyUI archive Download ComfyUI can fetch (NVIDIA, older NVIDIA cards, AMD, Intel)
     # still answers at its pinned URL with its pinned size. HEAD requests only.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Pinned ComfyUI archives resolve
@@ -64,8 +93,8 @@ jobs:
     if: ${{ !github.event.repository.private }}
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Unit tests
@@ -83,7 +112,7 @@ jobs:
     # runner: PhotoCraft's .msi, then the zip is made and unpacked, "Install OpenFill for
     # PhotoCraft.cmd", start, Filter menu entries, the first-run states (no ComfyUI, no
     # models, Download ComfyUI resolves its pinned archive), quit, uninstall. No GPU.
-    # The oldest and the newest PhotoCraft OpenFill is tested with. PhotoCraft 0.12 to 0.16
+    # The oldest and the newest PhotoCraft OpenFill is tested with (0.24.6: newest as of 2026-12-20). PhotoCraft 0.12 to 0.16
     # install for all users (HKLM, Program Files\PhotoCraft); from 0.17 the .msi installs for
     # the user by default (HKCU, %LOCALAPPDATA%\Programs\ArtCraft\PhotoCraft) or, with
     # ALLUSERS=1, for all users (HKLM, Program Files\ArtCraft\PhotoCraft). Both are tested.
@@ -100,6 +129,9 @@ jobs:
           - photocraft: "0.23.1"
             scope: machine
             hive: HKLM
+          - photocraft: "0.24.6"
+            scope: user
+            hive: HKCU
     name: photocraft-windows-fresh-install (PhotoCraft ${{ matrix.photocraft }}, ${{ matrix.scope }})
     runs-on: windows-latest
     timeout-minutes: 20
@@ -109,8 +141,8 @@ jobs:
       SCOPE: ${{ matrix.scope }}
       HIVE: ${{ matrix.hive }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install PhotoCraft

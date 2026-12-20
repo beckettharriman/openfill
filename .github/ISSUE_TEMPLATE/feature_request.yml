@@ -1,0 +1,26 @@
+name: Idea or model request
+description: A new tool, a model to add, or a change to how something works.
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: app
+    attributes:
+      label: For which OpenFill
+      multiple: true
+      options:
+        - OpenFill for PhotoCraft
+        - GIMP plug-in
+        - Patchy
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+      description: What you want to do, and what you do today instead. For a model, link its page and say its license and how much graphics memory it needs, if you know.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Your graphics card
+      description: Helps to judge whether a model would fit.
+      placeholder: "RX 6700 XT 12 GB"

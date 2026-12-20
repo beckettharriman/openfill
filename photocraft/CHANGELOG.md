@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 The version numbers below (0.2.x) are OpenFill for PhotoCraft's own, not PhotoCraft's.
 Each entry from now on says which PhotoCraft versions it works with.
 
+## [0.2.8] - unreleased (maintenance) · works with PhotoCraft 0.12 to 0.23
+
+A maintenance release of 0.2.7: fixes for what people reported, nothing redesigned.
+
+Fixed:
+- On Linux with KDE Wayland (and anywhere OpenFill can't tie its panel to the PhotoCraft window) the panel and the collapsed strip stayed on top of every window with no way to close them (#33). Both now have a close button (x); Filter > Plug-ins > OpenFill brings the panel back. By Kaya Furkan İpekci (kayafurkanipekci) ([#38](https://github.com/beckettharriman/openfill/pull/38)).
+- Models that need an extra ComfyUI node pack, such as the FLUX.1 Fill GGUF models, looked ready in the browser panel's Models list but were missing from the Model menu (#37). The list now says "Needs extra parts" with an Install button, as the desktop panel does. A model that never started downloading also said Resume instead of Download. By Kaya Furkan İpekci (kayafurkanipekci) ([#39](https://github.com/beckettharriman/openfill/pull/39)).
+- Remove with LaMa: a large selection no longer comes back low-res (#21); see the GIMP plug-in's 2.0.0-beta.9 in CHANGELOG.md.
+
 ## [0.2.7] - 2026-11-20 · works with PhotoCraft 0.12 to 0.23
 
 Works with PhotoCraft 0.21, 0.22, 0.23 and 0.23.1:

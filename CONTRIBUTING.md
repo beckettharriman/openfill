@@ -195,3 +195,7 @@ list of the touched areas, and where the evidence is. Wrap the body at about
   batch run (see above) or describe how you tested it by hand.
 - Update `CHANGELOG.md` and, when user-visible, `README.md`.
 - Security problems: see `SECURITY.md` instead of opening a public issue.
+
+## Releases
+
+The release checklist is [docs/RELEASING.md](docs/RELEASING.md).
