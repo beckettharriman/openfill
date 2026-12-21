@@ -158,8 +158,15 @@ def main() -> int:
         time.sleep(0.5)
     print("photocraft:", state["photocraft"])
     pc = ControlClient(args.port, profile / "control.token")
-    entries = [m["label"] for m in pc.call("ui.menu.list") if m.get("path", [])[:2] == ["Filter", "Plug-ins"]]
+    entries: list[str] = []
+    for _ in range(60):  # the watcher adds the entries a moment after it connects (later behind a dialog)
+        entries = [m["label"] for m in pc.call("ui.menu.list") if m.get("path", [])[:2] == ["Filter", "Plug-ins"]]
+        if "OpenFill" in entries:
+            break
+        time.sleep(0.5)
     print("Filter > Plug-ins:", [label.encode("ascii", "replace").decode() for label in entries])
+    if "OpenFill" not in entries:
+        print(log.read_text(errors="replace")[-3000:] if log.is_file() else "(still no companion.log)")
     ok = True
     if not state["photocraft"].get("connected"):
         print("FAIL: the page does not see PhotoCraft")
