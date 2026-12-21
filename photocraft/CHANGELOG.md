@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 The version numbers below (0.2.x) are OpenFill for PhotoCraft's own, not PhotoCraft's.
 Each entry from now on says which PhotoCraft versions it works with.
 
-## [0.2.8] - unreleased (maintenance) · works with PhotoCraft 0.12 to 0.23
+## [0.2.8] - 2026-12-20 · works with PhotoCraft 0.12 to 0.23
 
 A maintenance release of 0.2.7: fixes for what people reported, nothing redesigned.
 
