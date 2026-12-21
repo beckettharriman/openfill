@@ -165,3 +165,10 @@ jobs:
         run: |
           python -m pip install --quiet pillow
           python photocraft/e2e/smoke_install.py --first-run
+      - name: First-run screenshot
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: photocraft-first-run-${{ matrix.photocraft }}-${{ matrix.scope }}
+          path: ${{ runner.temp }}/photocraft-first-run.png
+          if-no-files-found: ignore
