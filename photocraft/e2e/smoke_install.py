@@ -173,6 +173,18 @@ def main() -> int:
             print("adding the entry here instead:", menu.try_install(pc))
         except Exception as err:  # noqa: BLE001 - a diagnosis only
             print("adding the entry here instead failed:", repr(err))
+        try:
+            seen = pc.call("ui.inspect")
+            print("ui.inspect keys:", sorted(seen))
+            modal = {k: v for k, v in seen.items() if "dialog" in k.lower() or "modal" in k.lower()}
+            print("dialog:", json.dumps(modal)[:1500])
+            import base64
+
+            shot = Path(os.environ.get("RUNNER_TEMP", ".")) / "photocraft-first-run.png"
+            shot.write_bytes(base64.b64decode(pc.call("ui.screenshot")["base64"]))
+            print("screenshot:", shot)
+        except Exception as err:  # noqa: BLE001 - a diagnosis only
+            print("ui.inspect / ui.screenshot failed:", repr(err))
         print(
             "Filter > Plug-ins now:",
             [m["label"] for m in pc.call("ui.menu.list") if m.get("path", [])[:2] == ["Filter", "Plug-ins"]],
