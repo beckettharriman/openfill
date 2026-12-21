@@ -1,0 +1,81 @@
+name: Something is broken
+description: OpenFill crashes, shows an error, or gives a wrong result.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting it. The answers below are what it takes to reproduce the problem, so please fill in every one you can.
+        Never attach `config.json`: it may hold your Hugging Face token or a cloud API key.
+  - type: dropdown
+    id: app
+    attributes:
+      label: Which OpenFill
+      options:
+        - OpenFill for PhotoCraft (desktop panel)
+        - OpenFill for PhotoCraft (browser panel)
+        - GIMP plug-in
+        - Patchy
+        - Installer / first start
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: OpenFill version
+      description: In the panel's or Settings' title line, e.g. "OpenFill for PhotoCraft 0.2.8" or "2.0.0-beta.9".
+      placeholder: "0.2.8"
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: PhotoCraft, GIMP or Patchy version
+      placeholder: "PhotoCraft 0.24.6"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Computer
+      description: Operating system, and the graphics card with its memory.
+      placeholder: "Windows 11, RTX 4070 Laptop 8 GB"
+    validations:
+      required: true
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Tool
+      multiple: true
+      options:
+        - Fill
+        - Remove
+        - Expand
+        - Create (text to image)
+        - Remove Background / Cutout
+        - Upscale
+        - Models / downloads
+        - Settings / ComfyUI start
+        - Something else
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      description: The model picked in the Model menu, and Local ComfyUI, Remote GPU or cloud service.
+      placeholder: "LaMa, local ComfyUI"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, step by step, what you expected and what you got. A screenshot of the selection and the result helps most with a wrong picture; say the image size and about how big the selection was.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Turn on Verbose log in Settings, do it again, then attach or paste the end of the log.
+        PhotoCraft: `companion.log` and `openfill.log` in `%APPDATA%\OpenFill for PhotoCraft` (Linux: `~/.config/openfill-photocraft`, macOS: `~/Library/Application Support/OpenFill for PhotoCraft`).
+        GIMP: `openfill.log` and `comfyui.log` in `%APPDATA%\GIMP\3.2\openfill` (Linux: `~/.config/GIMP/3.2/openfill`).
+      render: text

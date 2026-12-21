@@ -29,6 +29,7 @@ class Capabilities:
     native_lama: bool = False  # OpenFill's own node pack (OpenFillLamaNative) is loaded
     bg_removal: bool = False  # ComfyUI's own BiRefNet nodes (RemoveBackground) are on the server
     seedvr2: bool = False  # ComfyUI's own SeedVR2 nodes (ComfyUI 0.39 and newer)
+    detail_match: bool = False  # OpenFill's node pack version 3 or newer (OpenFillDetailMatch)
 
 
 class Graph:
@@ -991,6 +992,8 @@ ERASER_PROMPTS = {
 # OpenFill's own node (comfy_nodes): LaMa at the image's own resolution.
 NATIVE_LAMA_NODE = "OpenFillLamaNative"
 NATIVE_LAMA_OVERLAP = 256  # px of overlap between windows when one pass does not fit
+# OpenFill's own node (node pack version 3): fine detail back into a fill made smaller (#21).
+DETAIL_MATCH_NODE = "OpenFillDetailMatch"
 
 
 def build_removal(
@@ -1038,6 +1041,19 @@ def build_removal(
                 mask=_full_mask(g, req, grow),
             )
             out = g.out("paste")
+            if caps.detail_match:
+                # Scaled back up, the fill is soft next to the sharp photo around it: give it
+                # the fine detail of its surroundings (#21). Older node packs skip this.
+                g.add(
+                    "detail",
+                    DETAIL_MATCH_NODE,
+                    original=g.out("load_image", 0),
+                    filled=out,
+                    mask=g.out("fmask"),
+                    scale=round(req.work_width / max(1, req.width), 4),
+                    seed=int(seed),
+                )
+                out = g.out("detail")
         g.add(OUTPUT_NODE, "SaveImage", images=out, filename_prefix=filename_prefix)
         return g.to_dict()
     if _tiles(req):
@@ -1448,6 +1464,7 @@ NODE_CLASSES = frozenset(
         "MaskToImage",
         "ModelSamplingAuraFlow",
         NATIVE_LAMA_NODE,
+        DETAIL_MATCH_NODE,
         "RandomNoise",
         "ReferenceLatent",
         "RemoveBackground",

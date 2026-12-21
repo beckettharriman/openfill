@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or help with setup
+    url: https://github.com/beckettharriman/openfill/discussions/categories/q-a
+    about: How do I, will it work with, which model should I use.
+  - name: Security problem
+    url: https://github.com/beckettharriman/openfill/security/policy
+    about: Please report security problems privately, as SECURITY.md says.

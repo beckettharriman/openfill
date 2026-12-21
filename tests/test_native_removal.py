@@ -244,7 +244,7 @@ class EraserTests(unittest.TestCase):
         lama = cat.by_id(self.entries, "lama-big")
         bundled = [n for n in lama.requires_nodes if n.bundled]
         self.assertEqual([n.folder for n in bundled], ["openfill-nodes"])
-        self.assertEqual(bundled[0].commit, downloads.bundled_node_version())
+        self.assertTrue(cat.bundled_version_ok(downloads.bundled_node_version(), bundled[0].commit))
 
     def test_flux_eraser_runs_on_the_fill_model_files(self):
         spec = cat.model_spec_for(self.flux, self.entries)
@@ -436,3 +436,179 @@ class InpaintRequestTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DetailMatchTests(unittest.TestCase):
+    """#21: a large hole LaMa filled at a smaller scale came back low-res next to a sharp photo.
+    OpenFillDetailMatch gives the scaled-up fill the fine detail of its surroundings."""
+
+    def _scaled_req(self):
+        sel = g.Rect(922, 1485, 1238, 1237)  # the two people on the 2700 x 3600 beach photo in #21
+        plan = g.plan_native_removal(sel, g.Rect(0, 0, 2700, 3600))
+        mp = g.mask_params(sel, plan.work.scale)
+        return plan, w.PlannedInpaintRequest(
+            image_png=b"",
+            mask_png=b"",
+            width=plan.context.width,
+            height=plan.context.height,
+            work_width=plan.work.width,
+            work_height=plan.work.height,
+            prompt="",
+            negative="",
+            model=LAMA,
+            sampling=Sampling(steps=1, batch=1, seed=5),
+            grow=mp.grow_work,
+            full_grow=mp.grow_image,
+        )
+
+    def test_a_scaled_lama_fill_gets_detail_matched_when_the_node_is_there(self):
+        plan, req = self._scaled_req()
+        self.assertLess(plan.work.scale, 0.25)
+        graph = w.build_fill(req, "i", "m", 3, w.Capabilities(True, native_lama=True, detail_match=True))
+        node = graph["detail"]
+        self.assertEqual(node["class_type"], w.DETAIL_MATCH_NODE)
+        self.assertEqual(node["inputs"]["original"], ["load_image", 0])  # the untouched full-size crop
+        self.assertEqual(node["inputs"]["filled"], ["paste", 0])
+        self.assertEqual(node["inputs"]["mask"], ["fmask", 0])
+        self.assertAlmostEqual(node["inputs"]["scale"], plan.work.width / plan.context.width, places=3)
+        self.assertEqual(graph[w.OUTPUT_NODE]["inputs"]["images"], ["detail", 0])
+        self.assertIn(w.DETAIL_MATCH_NODE, w.NODE_CLASSES)  # allowed on a Remote GPU too
+
+    def test_an_older_node_pack_or_a_full_size_fill_skips_it(self):
+        _plan, req = self._scaled_req()
+        graph = w.build_fill(req, "i", "m", 3, w.Capabilities(True, native_lama=True))
+        self.assertNotIn("detail", graph)
+        self.assertEqual(graph[w.OUTPUT_NODE]["inputs"]["images"], ["paste", 0])
+        side = g.NATIVE_LAMA_MAX_HOLE
+        plan = g.plan_native_removal(g.Rect(1700, 1960, side - 40, side), g.Rect(0, 0, 4344, 3258))
+        full = NativeGraphTests()._req(LAMA, plan)
+        graph = w.build_fill(full, "i", "m", 3, w.Capabilities(True, native_lama=True, detail_match=True))
+        self.assertNotIn("detail", graph)
+
+    def test_blocks_cover_the_hole_and_come_only_from_known_pixels(self):
+        width, height, block = 400, 300, native.detail_block(400, 300)
+        hole = (150, 100, 279, 219)  # x0, y0, x1, y1 inclusive
+        inside = lambda x, y: hole[0] <= x <= hole[2] and hole[1] <= y <= hole[3]  # noqa: E731
+        clear = lambda x, y: not any(  # noqa: E731
+            inside(px, py) for py in range(y, y + block, 4) for px in range(x, x + block, 4)
+        )
+        sources = native.detail_sources(width, height, block, clear)
+        self.assertTrue(sources)
+        for x, y in sources:
+            self.assertTrue(0 <= x <= width - block and 0 <= y <= height - block)
+            self.assertTrue(clear(x, y))
+        targets = native.detail_targets(*hole, width, height, block)
+        for y in range(hole[1], hole[3] + 1, 5):
+            for x in range(hole[0], hole[2] + 1, 5):
+                # every hole pixel lies in the middle half of some block, not only on a faded edge
+                q = block // 4
+                self.assertTrue(
+                    any(tx + q <= x < tx + block - q and ty + q <= y < ty + block - q for tx, ty in targets), (x, y)
+                )
+        self.assertEqual(native.detail_targets(0, 0, 5, 5, 20, 20, 48), [])  # image smaller than a block
+
+    def test_sigma_follows_the_scale_the_fill_was_made_at(self):
+        self.assertEqual(native.detail_sigma(0.05), 4.0)
+        self.assertAlmostEqual(native.detail_sigma(0.2), 1.5)
+        self.assertEqual(native.detail_sigma(0.7), 1.0)
+
+
+class DetailMatchNodeTests(unittest.TestCase):
+    """The node itself (needs torch; skipped without it)."""
+
+    @classmethod
+    def setUpClass(cls):
+        if importlib.util.find_spec("torch") is None:
+            raise unittest.SkipTest("no torch")
+        import torch
+
+        cls.torch = torch
+        spec = importlib.util.spec_from_file_location(
+            "ofnodes_detail", ROOT / "gimp-openfill/openfill/comfy_nodes/__init__.py"
+        )
+        cls.nodes = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.nodes)
+
+    def _scene(self):
+        torch = self.torch
+        gen = torch.Generator().manual_seed(0)
+        base = torch.linspace(0.3, 0.7, 320).view(1, 320, 1).expand(240, 320, 3).clone()
+        grain = torch.randn(240, 320, 3, generator=gen) * 0.05  # fine detail, like sand or film grain
+        original = (base + grain).clamp(0, 1)
+        mask = torch.zeros(240, 320)
+        mask[60:180, 100:240] = 1
+        filled = original.clone()
+        filled[60:180, 100:240] = base[60:180, 100:240]  # a smooth, scaled-up fill: no grain at all
+        return original, filled, mask
+
+    def _grain(self, img, box):
+        x0, y0, x1, y1 = box
+        a = img[y0:y1, x0:x1].mean(2)
+        lap = 4 * a[1:-1, 1:-1] - a[:-2, 1:-1] - a[2:, 1:-1] - a[1:-1, :-2] - a[1:-1, 2:]
+        return float(lap.std())
+
+    def test_the_fill_gets_the_grain_of_its_surroundings(self):
+        original, filled, mask = self._scene()
+        (out,) = self.nodes.OpenFillDetailMatch().run(original[None], filled[None], mask[None], 0.2, 7)
+        out = out[0]
+        around = self._grain(original, (10, 10, 90, 230))
+        before = self._grain(filled, (120, 80, 220, 160))
+        after = self._grain(out, (120, 80, 220, 160))
+        self.assertLess(before, 0.1 * around)
+        self.assertGreater(after, 0.6 * around)
+        self.assertLess(after, 1.5 * around)
+        keep = mask == 0
+        self.assertTrue(self.torch.equal(out[keep], filled[keep]))  # outside the hole: untouched
+        # the fill keeps LaMa's colours: on average the hole is as bright as before
+        self.assertLess(abs(float(out[60:180, 100:240].mean() - filled[60:180, 100:240].mean())), 0.01)
+        self.assertGreaterEqual(float(out.min()), 0.0)
+        self.assertLessEqual(float(out.max()), 1.0)
+
+    def test_same_seed_same_result_and_full_size_fills_pass_through(self):
+        original, filled, mask = self._scene()
+        node = self.nodes.OpenFillDetailMatch()
+        a = node.run(original[None], filled[None], mask[None], 0.2, 7)[0]
+        b = node.run(original[None], filled[None], mask[None], 0.2, 7)[0]
+        self.assertTrue(self.torch.equal(a, b))
+        (same,) = node.run(original[None], filled[None], mask[None], 1.0, 7)
+        self.assertTrue(self.torch.equal(same, filled[None]))
+
+    def test_variations_and_alpha_are_kept(self):
+        original, filled, mask = self._scene()
+        torch = self.torch
+        rgba = torch.cat([filled, torch.full((240, 320, 1), 0.5)], dim=2)
+        (out,) = self.nodes.OpenFillDetailMatch().run(original[None], torch.stack([rgba, rgba]), mask[None], 0.2, 7)
+        self.assertEqual(tuple(out.shape), (2, 240, 320, 4))
+        self.assertTrue(torch.equal(out[..., 3], rgba[..., 3].expand(2, -1, -1)))
+        self.assertFalse(torch.equal(out[0], out[1]))  # each variation its own blocks
+
+
+class BundledVersionTests(unittest.TestCase):
+    def test_a_newer_pack_satisfies_an_older_requirement(self):
+        self.assertTrue(cat.bundled_version_ok("3", "2"))
+        self.assertTrue(cat.bundled_version_ok("2", "2"))
+        self.assertFalse(cat.bundled_version_ok("1", "2"))
+        self.assertFalse(cat.bundled_version_ok("x", "2"))
+
+    def test_lama_still_runs_on_a_comfyui_with_last_releases_pack(self):
+        # A ComfyUI the user keeps running still has version 2: LaMa must not turn into
+        # "Needs node" after the update (it runs without the detail step until a restart).
+        lama = cat.by_id(cat.load_catalog(ROOT / "models" / "catalog.json"), "lama-big")
+        node = next(n for n in lama.requires_nodes if n.bundled)
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "openfill-nodes"
+            folder.mkdir()
+            (folder / cat.BUNDLED_VERSION_FILE).write_text("2\n", encoding="utf-8")
+            self.assertFalse(cat.node_missing(tmp, node))
+            (folder / cat.BUNDLED_VERSION_FILE).write_text("1\n", encoding="utf-8")
+            self.assertTrue(cat.node_missing(tmp, node))
+
+    def test_the_shipped_pack_replaces_an_older_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "openfill-nodes"
+            folder.mkdir()
+            (folder / "VERSION").write_text("2\n", encoding="utf-8")
+            downloads.install_bundled_node("openfill-nodes", "2", Path(tmp))
+            have = downloads.bundled_node_version()
+            self.assertEqual((folder / "VERSION").read_text(encoding="utf-8").strip(), have)
+            self.assertIn("OpenFillDetailMatch", (folder / "__init__.py").read_text(encoding="utf-8"))

@@ -50,7 +50,7 @@ class ShippedCatalogTests(unittest.TestCase):
                 self.assertTrue(f.sha256 and len(f.sha256) == 64, f"{e.id}: {f.dest} needs a sha256")
             for n in e.requires_nodes:
                 if n.bundled:  # OpenFill's own pack: pinned to the version it ships
-                    self.assertEqual(n.commit, downloads.bundled_node_version(), n.folder)
+                    self.assertTrue(cat.bundled_version_ok(downloads.bundled_node_version(), n.commit), n.folder)
                     continue
                 self.assertEqual(len(n.commit), 40, n.folder)
 

@@ -4590,3 +4590,40 @@ class ReopenBrowserPageTests(unittest.TestCase):
         # Headless / test mode never opens a browser
         with mock.patch.dict(os.environ, {"OPENFILL_NO_BROWSER": "1"}):
             self.assertFalse(main_mod.show_picked_action("panel", None, api, url, open_fn=fake_open))
+
+
+class PillCloseButtonTests(unittest.TestCase):
+    def test_pill_click_on_close_icon_hides_instead_of_expanding(self):
+        from types import SimpleNamespace
+
+        try:
+            from openfill_photocraft import bar as barmod
+            from openfill_photocraft import ui
+        except ImportError:
+            self.skipTest("no tkinter")
+
+        events = []
+        fake = barmod.Bar.__new__(barmod.Bar)
+        fake._pill_grab = (100, 100, 50, 50)
+        fake.hide = lambda: events.append("hide")
+        fake.expand = lambda: events.append("expand")
+
+        # Click on the right-edge close icon hides the panel/pill
+        fake._pill_release(SimpleNamespace(x_root=100, y_root=100, x=barmod.PILL_W - ui.px(10)))
+        self.assertEqual(events, ["hide"])
+
+        # Click elsewhere on the pill expands it as before
+        fake._pill_grab = (100, 100, 50, 50)
+        fake._pill_release(SimpleNamespace(x_root=100, y_root=100, x=ui.px(20)))
+        self.assertEqual(events, ["hide", "expand"])
+
+
+class WebModelsListTests(unittest.TestCase):
+    def test_web_page_shows_install_for_missing_nodes(self):
+        from openfill_photocraft import web
+
+        page = (Path(web.__file__).with_name("static") / "index.html").read_text(encoding="utf-8")
+        self.assertIn("missing_nodes", page)
+        self.assertIn("Needs extra parts", page)
+        self.assertIn("/api/models/nodes", page)
+        self.assertIn("(r.partial||[]).length", page)

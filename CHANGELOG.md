@@ -7,7 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- GIMP: Filters > OpenFill > Remove Background cuts the subject out of the whole image with BiRefNet as one new layer, the same job as the Cutout tab in the PhotoCraft panel. It needs ComfyUI 0.39 or newer and the BiRefNet model (424 MB) from the model manager, and it runs on ComfyUI only.
+## [2.0.0-beta.9] - 2026-12-20
+
+A maintenance release of beta.8: fixes for what people reported, nothing redesigned.
+
+- Remove object with LaMa: a large selection no longer comes back low-res (#21). Since beta.8 a selection longer than 256 px is filled at a smaller size so LaMa continues the pattern, then scaled back up; on a big photo that left a soft patch in a sharp picture. The fill now gets the fine detail of the photo around it (grain, sand, leaves) back, while LaMa's colours and shapes stay. This comes with version 3 of OpenFill's own ComfyUI node; a ComfyUI that is already running keeps working with the old one, without the extra detail, until it restarts.
+- GIMP: Filters > OpenFill > Remove Background... cuts the subject out of the whole image with BiRefNet (#43). It was on the main branch but not in beta.8. It asks where the result goes: a new layer on top (the default), or a layer mask on the selected layer so the background is hidden, not lost, by Hex Pencilgon (hexsian) ([#22](https://github.com/beckettharriman/openfill/pull/22), [#35](https://github.com/beckettharriman/openfill/pull/35)). It needs ComfyUI 0.39 or newer and the BiRefNet model (424 MB) from the model manager, and it runs on ComfyUI only.
+
+Development:
+- CI: the action versions that ran on the old Node.js 20 are updated, every job has a time limit, a newer push cancels the run still going, OpenFill's own ComfyUI nodes are tested on a CPU build of PyTorch, and the PhotoCraft fresh install is also tested with PhotoCraft 0.24.6.
+- Bug report and feature request forms on GitHub ask for the version, the app, the system, the graphics card and the log.
+- docs/RELEASING.md: the release checklist, and `tools/release_check.py`, which checks that the versions, the changelogs and the node pack agree before a release.
 
 ## [2.0.0-beta.8] - 2026-11-20
 
@@ -629,7 +639,8 @@ Rectangular selections as processing region; Windows startup fix.
 Initial release: text to image, image to image, inpainting, upscaling via the
 AUTOMATIC1111 WebUI API.
 
-[Unreleased]: https://github.com/beckettharriman/openfill/compare/v2.0.0-beta.8...HEAD
+[Unreleased]: https://github.com/beckettharriman/openfill/compare/v2.0.0-beta.9...HEAD
+[2.0.0-beta.9]: https://github.com/beckettharriman/openfill/releases/tag/v2.0.0-beta.9
 [2.0.0-beta.8]: https://github.com/beckettharriman/openfill/releases/tag/v2.0.0-beta.8
 [2.0.0-beta.7]: https://github.com/beckettharriman/openfill/releases/tag/v2.0.0-beta.7
 [2.0.0-beta.6]: https://github.com/beckettharriman/openfill/releases/tag/v2.0.0-beta.6

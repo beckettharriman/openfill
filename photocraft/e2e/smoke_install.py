@@ -158,8 +158,44 @@ def main() -> int:
         time.sleep(0.5)
     print("photocraft:", state["photocraft"])
     pc = ControlClient(args.port, profile / "control.token")
-    entries = [m["label"] for m in pc.call("ui.menu.list") if m.get("path", [])[:2] == ["Filter", "Plug-ins"]]
+    entries: list[str] = []
+    for _ in range(60):  # the watcher adds the entries a moment after it connects (later behind a dialog)
+        entries = [m["label"] for m in pc.call("ui.menu.list") if m.get("path", [])[:2] == ["Filter", "Plug-ins"]]
+        if "OpenFill" in entries:
+            break
+        # A runner has no graphics card: PhotoCraft 0.24 opens "Switched to CPU rendering" on the
+        # first start, and plug-ins can't be added while a dialog is open. A person clicks Keep
+        # Using CPU; so does this test. Any other dialog still fails it.
+        seen = pc.call("ui.inspect")
+        if seen.get("gpuFallbackNotice") and seen.get("dialogs"):
+            print("dismissing PhotoCraft's CPU rendering notice:", seen["gpuFallbackNotice"])
+            pc.call("ui.dialog.confirm", dialog="top")
+        time.sleep(0.5)
     print("Filter > Plug-ins:", [label.encode("ascii", "replace").decode() for label in entries])
+    if "OpenFill" not in entries:
+        print(log.read_text(errors="replace")[-3000:] if log.is_file() else "(still no companion.log)")
+        from openfill_photocraft import menu
+
+        try:
+            print("adding the entry here instead:", menu.try_install(pc))
+        except Exception as err:  # noqa: BLE001 - a diagnosis only
+            print("adding the entry here instead failed:", repr(err))
+        try:
+            seen = pc.call("ui.inspect")
+            print("ui.inspect keys:", sorted(seen))
+            modal = {k: v for k, v in seen.items() if "dialog" in k.lower() or "modal" in k.lower()}
+            print("dialog:", json.dumps(modal)[:1500])
+            import base64
+
+            shot = Path(os.environ.get("RUNNER_TEMP", ".")) / "photocraft-first-run.png"
+            shot.write_bytes(base64.b64decode(pc.call("ui.screenshot")["base64"]))
+            print("screenshot:", shot)
+        except Exception as err:  # noqa: BLE001 - a diagnosis only
+            print("ui.inspect / ui.screenshot failed:", repr(err))
+        print(
+            "Filter > Plug-ins now:",
+            [m["label"] for m in pc.call("ui.menu.list") if m.get("path", [])[:2] == ["Filter", "Plug-ins"]],
+        )
     ok = True
     if not state["photocraft"].get("connected"):
         print("FAIL: the page does not see PhotoCraft")

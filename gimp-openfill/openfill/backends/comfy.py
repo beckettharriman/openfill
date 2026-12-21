@@ -141,8 +141,13 @@ class ComfyBackend(Backend):
             native = self.client.object_info(workflow.NATIVE_LAMA_NODE)
             bg = self.client.object_info("RemoveBackground")
             seedvr2 = self.client.object_info("SeedVR2Conditioning")
+            detail = self.client.object_info(workflow.DETAIL_MATCH_NODE) if native else None
             self._caps = workflow.Capabilities(
-                inpaint_nodes=bool(info), native_lama=bool(native), bg_removal=bool(bg), seedvr2=bool(seedvr2)
+                inpaint_nodes=bool(info),
+                native_lama=bool(native),
+                bg_removal=bool(bg),
+                seedvr2=bool(seedvr2),
+                detail_match=bool(detail),
             )
         return self._caps
 

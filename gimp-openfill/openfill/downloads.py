@@ -544,9 +544,12 @@ def install_bundled_node(
     log = log or (lambda _msg: None)
     if not is_safe_name(folder):
         raise ValueError(f"custom node folder must be a plain name: {folder!r}")
+    from .catalog import bundled_version_ok
+
     have = bundled_node_version(source)
-    if have != version:
+    if not bundled_version_ok(have, version):
         raise RuntimeError(f"OpenFill's node pack is version {have}, the catalog asks for {version}")
+    version = have  # the pack OpenFill ships, which may be newer than the catalog asks for
     target = Path(custom_nodes_dir) / folder
     stamp = target / "VERSION"
     if stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == version:
