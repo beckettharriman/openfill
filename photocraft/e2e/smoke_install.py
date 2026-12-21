@@ -167,6 +167,16 @@ def main() -> int:
     print("Filter > Plug-ins:", [label.encode("ascii", "replace").decode() for label in entries])
     if "OpenFill" not in entries:
         print(log.read_text(errors="replace")[-3000:] if log.is_file() else "(still no companion.log)")
+        from openfill_photocraft import menu
+
+        try:
+            print("adding the entry here instead:", menu.try_install(pc))
+        except Exception as err:  # noqa: BLE001 - a diagnosis only
+            print("adding the entry here instead failed:", repr(err))
+        print(
+            "Filter > Plug-ins now:",
+            [m["label"] for m in pc.call("ui.menu.list") if m.get("path", [])[:2] == ["Filter", "Plug-ins"]],
+        )
     ok = True
     if not state["photocraft"].get("connected"):
         print("FAIL: the page does not see PhotoCraft")
