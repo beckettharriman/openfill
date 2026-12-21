@@ -163,6 +163,13 @@ def main() -> int:
         entries = [m["label"] for m in pc.call("ui.menu.list") if m.get("path", [])[:2] == ["Filter", "Plug-ins"]]
         if "OpenFill" in entries:
             break
+        # A runner has no graphics card: PhotoCraft 0.24 opens "Switched to CPU rendering" on the
+        # first start, and plug-ins can't be added while a dialog is open. A person clicks Keep
+        # Using CPU; so does this test. Any other dialog still fails it.
+        seen = pc.call("ui.inspect")
+        if seen.get("gpuFallbackNotice") and seen.get("dialogs"):
+            print("dismissing PhotoCraft's CPU rendering notice:", seen["gpuFallbackNotice"])
+            pc.call("ui.dialog.confirm", dialog="top")
         time.sleep(0.5)
     print("Filter > Plug-ins:", [label.encode("ascii", "replace").decode() for label in entries])
     if "OpenFill" not in entries:
