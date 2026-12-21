@@ -72,6 +72,12 @@ See [docs/install.md](docs/install.md).
 
 </details>
 
+### Optional external generator for GIMP
+
+Set `OPENFILL_IMAGE_GENERATOR` to the absolute path of a trusted Python script before GIMP first scans the plug-in. Restart GIMP after touching `gimp-openfill.py` if changing this setting later. Choose **Filters → OpenFill → Generate with External Tool**.
+
+The script runs with your permissions using Python 3 on PATH. If GIMP ships its own interpreter, set `OPENFILL_GENERATOR_PYTHON` to the absolute path of your desktop Python executable. It receives no canvas data. Check the tool’s own privacy and billing terms before entering a prompt. Print only the absolute path of a PNG, JPEG or WebP file beside the script to open it as a new image. Exit successfully with no output to cancel. A nonzero exit indicates failure.
+
 ## Models
 
 OpenFill doesn't ship a model. The model manager only recommends models that fit your graphics memory and disk, and also finds your own SD 1.5 inpainting, SDXL and FLUX.1 Fill files (`.safetensors` and `.gguf`) in ComfyUI's folders.
