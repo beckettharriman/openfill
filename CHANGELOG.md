@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- GIMP can open a new image from an optional external prompt tool.
+
 ## [2.0.0-beta.9] - 2026-12-20
 
 A maintenance release of beta.8: fixes for what people reported, nothing redesigned.
