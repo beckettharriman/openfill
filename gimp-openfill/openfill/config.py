@@ -166,7 +166,7 @@ class Settings:
     custom_workflow: str = ""
     custom_workflow_inputs: str = ""
     # Cloud service (backend "cloud", see backends/cloud.py and docs/cloud.md). Only used when picked.
-    cloud_provider: str = "openrouter"  # "openrouter", "openai" (OpenAI-compatible), or "gemini"
+    cloud_provider: str = "openrouter"  # "openrouter", "trustedrouter", "openai" (OpenAI-compatible), or "gemini"
     cloud_url: str = ""  # API address; "" = the provider's own (https://openrouter.ai/api/v1)
     cloud_model: str = ""  # "" = the provider's default (OpenRouter: google/gemini-2.5-flash-image)
     cloud_api: str = "images"  # OpenRouter only: "images" (/images) or "chat" (/chat/completions)

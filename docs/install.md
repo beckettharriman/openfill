@@ -5,7 +5,7 @@ The short steps are in the [README](../README.md#install). This page has the res
 ## What you need
 
 - **A graphics card with 8 GB or more** for the SDXL and FLUX models: NVIDIA, or AMD Radeon RX 7000 or newer (see [AMD graphics cards](#amd-graphics-cards)). Older Radeons and Intel Arc can work too but are untested; [Graphics cards](gpus.md) says which cards work how. LaMa (Remove) and the SD 1.5 models run on less. Without a card ComfyUI can use, it runs on the processor, which takes minutes per fill.
-- **No suitable graphics card?** You can use a paid cloud service (OpenRouter or an OpenAI-compatible one) instead of ComfyUI. It's optional and your images are then sent to it. See [docs/cloud.md](cloud.md).
+- **No suitable graphics card?** You can use a paid cloud service (OpenRouter, TrustedRouter or an OpenAI-compatible one) instead of ComfyUI. It's optional and your images are then sent to it. See [docs/cloud.md](cloud.md).
 - **ComfyUI.** On Windows, OpenFill downloads it for you the first time (about 2 GB, about 7 GB unpacked). On Linux and macOS you set it up once (steps below). If you already have ComfyUI, point OpenFill at it.
 - **Disk space** for the models: from 0.2 GB (LaMa) to about 13 GB (FLUX.1 Fill Q6).
 - **For PhotoCraft:** OpenFill for PhotoCraft 0.2.8 works with PhotoCraft 0.12 to 0.23, on Windows 10 or 11 or Linux, and Python 3.10 or newer with Pillow. ComfyUI's existing Python works; Tk is optional. The Python from python.org has Tk, and the Windows installer adds Pillow if it is missing. OpenFill for PhotoCraft 0.2.3 added Apple Silicon support, tested on an M3. See [PhotoCraft on macOS](#photocraft-on-macos).

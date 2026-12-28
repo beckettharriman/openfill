@@ -186,7 +186,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
       <div class="field"><span class="label">Where images are made</span><select id="s-backend" aria-label="Where images are made"><option value="comfyui">This computer</option><option value="remote">Remote GPU</option><option value="cloud">Cloud service (paid, sends your image online)</option></select></div>
       <div class="stack" id="cloud-fields" style="gap:12px" hidden>
         <div class="small">Optional. Runs Fill, Remove, Expand and Create on a paid online service instead of this computer. Nothing is sent until you press Generate, and nothing is ever sent while This computer is picked.</div>
-        <div class="field"><span class="label">Service</span><select id="s-cloud_provider" aria-label="Cloud service"><option value="openrouter">OpenRouter</option><option value="openai">OpenAI-compatible (OpenAI, LiteLLM, ...)</option><option value="gemini">Google Gemini</option></select></div>
+        <div class="field"><span class="label">Service</span><select id="s-cloud_provider" aria-label="Cloud service"><option value="openrouter">OpenRouter</option><option value="trustedrouter">TrustedRouter</option><option value="openai">OpenAI-compatible (OpenAI, LiteLLM, ...)</option><option value="gemini">Google Gemini</option></select></div>
         <div class="field"><span class="label">API key</span><input id="cloud-key" type="password" autocomplete="off" aria-label="API key"><span class="small" id="cloud-key-hint">Kept only in OpenFill's settings file on this computer, readable by you alone.</span></div>
         <div class="field"><span class="label">Model</span><input id="s-cloud_model" type="text" aria-label="Cloud model"></div>
         <div class="field"><span class="label">Address</span><input id="s-cloud_url" type="text" aria-label="Cloud address"><span class="small">Empty model or address: the service's own. For LiteLLM, its /v1 address.</span></div>
@@ -435,18 +435,19 @@ async function loadSettings(){const s=await get("/api/settings");for(const[k,v]o
 // The cloud fields show only while the cloud is picked; the note says where pictures go.
 function cloudFields(){const on=$("s-backend").value==="cloud";$("cloud-fields").hidden=!on;const rf=$("remote-fields");if(rf)rf.hidden=$("s-backend").value!=="remote";
   const p=$("s-cloud_provider").value,u=$("s-cloud_url").value.trim();
-  $("s-cloud_model").placeholder=p==="gemini"?"gemini-3.1-flash-image":(p==="openrouter"?"google/gemini-2.5-flash-image":"the model name your service uses");
-  $("s-cloud_url").placeholder=p==="gemini"?"https://generativelanguage.googleapis.com/v1beta":(p==="openrouter"?"https://openrouter.ai/api/v1":"https://api.openai.com/v1");
+  $("s-cloud_model").placeholder=p==="gemini"?"gemini-3.1-flash-image":(p==="openrouter"?"google/gemini-2.5-flash-image":(p==="trustedrouter"?"google/gemini-3.1-flash-image":"the model name your service uses"));
+  $("s-cloud_url").placeholder=p==="gemini"?"https://generativelanguage.googleapis.com/v1beta":(p==="openrouter"?"https://openrouter.ai/api/v1":(p==="trustedrouter"?"https://api.trustedrouter.com/v1":"https://api.openai.com/v1"));
   const gmask=$("gemini-mask-field");if(gmask)gmask.hidden=p!=="gemini";
   const kh=$("cloud-key-hint");if(kh)kh.textContent=p==="gemini"?"Saved in OpenFill's settings file on this computer, or read from GEMINI_API_KEY.":"Kept only in OpenFill's settings file on this computer, readable by you alone.";
   const ck=$("cloud-key");if(ck){const cm=typeof cloudMeta!=="undefined"?cloudMeta:{};
     ck.placeholder=cm.key_saved?"Saved. Paste a new key to replace it.":(p==="gemini"?(cm.key_session?"Set for this session only. Paste a new key to replace it.":(cm.key_env?`Using ${cm.key_env} from the environment. A key pasted here is saved and used instead.`:(cm.key_elsewhere?"Paste the key for this service. The saved key is for another one.":"Paste your API key, or set GEMINI_API_KEY"))):(cm.key_elsewhere?"Paste the key for this service. The saved key is for another one.":"Paste your API key"));}
   // the same rule as the panel and GIMP: "OpenRouter" only for openrouter.ai itself or its subdomains,
-  // "Google Gemini" for generativelanguage.googleapis.com or its subdomains,
+  // "TrustedRouter" for trustedrouter.com, "Google Gemini" for generativelanguage.googleapis.com or its subdomains,
   // otherwise the host and port, never a user name or password written into the address
   let where="an address that is not valid";
   try{const a=new URL(u||$("s-cloud_url").placeholder),h=a.hostname.toLowerCase();
     if(p==="openrouter"&&(h==="openrouter.ai"||h.endsWith(".openrouter.ai")))where="OpenRouter";
+    else if(p==="trustedrouter"&&(h==="trustedrouter.com"||h.endsWith(".trustedrouter.com")))where="TrustedRouter";
     else if(p==="gemini"&&(h==="generativelanguage.googleapis.com"||h.endsWith(".generativelanguage.googleapis.com")))where="Google Gemini";
     else where=a.host.toLowerCase()}catch(e){}
   $("cloud-note").textContent=`Cloud: your image is sent to ${where}.`}

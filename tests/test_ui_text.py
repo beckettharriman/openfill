@@ -422,6 +422,11 @@ class FluxHintTests(unittest.TestCase):
 
 
 class GeminiUiTextTests(unittest.TestCase):
+    def test_every_cloud_screen_offers_trustedrouter(self):
+        for services in (ut.CLOUD_PROVIDERS, ut.PHOTOCRAFT_CLOUD_PROVIDERS):
+            self.assertEqual(services[0], ("openrouter", "OpenRouter"))  # still the default
+            self.assertIn(("trustedrouter", "TrustedRouter"), services)
+
     def test_gemini_hints_and_placeholders(self):
         from openfill.backends.cloud import key_scope
 

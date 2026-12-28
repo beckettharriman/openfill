@@ -1,8 +1,8 @@
 # OpenFill - generative fill for GIMP 3
 # Copyright (C) 2026 Beckett Harriman
 # SPDX-License-Identifier: Apache-2.0
-"""Cloud backend: OpenRouter, or any service that speaks OpenAI's images API
-(OpenAI itself, a LiteLLM proxy, ...). Optional: only used when the user picks it.
+"""Cloud backend: OpenRouter, TrustedRouter, or any service that speaks OpenAI's images
+API (OpenAI itself, a LiteLLM proxy, ...). Optional: only used when the user picks it.
 
 Nothing here runs unless ``Settings.backend`` is "cloud", and nothing here ever
 starts or calls ComfyUI: a failure is reported, never retried on another backend.
@@ -12,6 +12,7 @@ How each operation maps (docs/cloud.md has the details and the limits):
 - OpenRouter (``POST /images``, or ``/chat/completions`` with ``modalities``): no
   model there takes a real mask, so the picture and a black and white mask are
   both sent as input images with an instruction to change only the white area.
+- TrustedRouter (``POST /images``): the same request, one picture per request.
 - OpenAI-compatible (``POST /images/edits``): the mask is sent as the API's own
   mask (transparent = change here). OpenAI says its GPT image models treat it as
   guidance, not an exact shape.
@@ -91,6 +92,7 @@ class Provider:
     keys_url: str = ""
     credits_url: str = ""
     host: str = ""
+    max_n: int = MAX_VARIATIONS  # pictures one request may ask for; more variations are more requests
 
 
 PROVIDERS = {
@@ -104,6 +106,18 @@ PROVIDERS = {
         "https://openrouter.ai/keys",
         "https://openrouter.ai/settings/credits",
         host="openrouter.ai",
+    ),
+    "trustedrouter": Provider(
+        "trustedrouter",
+        "TrustedRouter",
+        "TrustedRouter",
+        "https://api.trustedrouter.com/v1",
+        "google/gemini-3.1-flash-image",
+        ("1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"),
+        "https://trustedrouter.com/console/api-keys?utm_source=openfill",
+        "https://trustedrouter.com/console/credits?utm_source=openfill",
+        host="trustedrouter.com",
+        max_n=1,
     ),
     "openai": Provider(
         "openai",
@@ -142,8 +156,8 @@ def _is_provider_host(host: str, domain: str) -> bool:
 
 
 def destination(provider_id: str, url: str = "") -> str:
-    """Who receives the image, in words: "OpenRouter" (only for openrouter.ai itself), or the
-    address's host and port. Never shows a user name or password written into the address."""
+    """Who receives the image, in words: "OpenRouter" or "TrustedRouter" (only for their own hosts), or
+    the address's host and port. Never shows a user name or password written into the address."""
     p = provider(provider_id)
     if p.name and not url:
         return p.name
@@ -393,8 +407,8 @@ class CloudBackend(Backend):
         }
         if content_type:
             headers["Content-Type"] = content_type
-        if self.provider.id == "openrouter":
-            headers["HTTP-Referer"] = PROJECT_URL  # OpenRouter's optional app attribution
+        if self.provider.id in ("openrouter", "trustedrouter"):
+            headers["HTTP-Referer"] = PROJECT_URL  # their optional app attribution
             headers["X-Title"] = "OpenFill"
         return headers
 
@@ -727,6 +741,9 @@ class CloudBackend(Backend):
         body: dict[str, Any] = {"model": self.model, "prompt": prompt, "n": count, "aspect_ratio": ratio}
         if refs:
             body["input_references"] = refs
+        if count > self.provider.max_n:
+            body["n"] = 1
+            return self._openrouter_loop("/images", json.dumps(body).encode(), count, self._collect)
         try:
             data = self._send("POST", "/images", json.dumps(body).encode(), "application/json", self.request_timeout)
             return self._collect(data)
@@ -829,10 +846,11 @@ class CloudBackend(Backend):
             self._check_ready()
             # one deadline for the whole check, as for a job: a service that answers a byte at a
             # time cannot keep the Check button waiting
-            path = "/key" if self.provider.id == "openrouter" else "/models"
+            checks_key = self.provider.id in ("openrouter", "trustedrouter")
+            path = "/key" if checks_key else "/models"
             limit = min(HEALTH_TIMEOUT, self.request_timeout)
             data = self._run("Checking", lambda: self._send("GET", path, None, "", limit), None, None, limit=limit)
-            if self.provider.id == "openrouter":
+            if checks_key:
                 info = data.get("data") if isinstance(data.get("data"), dict) else {}
                 left = info.get("limit_remaining")
                 credit = f", {left:.2f} credits left on this key" if isinstance(left, (int, float)) else ""
@@ -859,6 +877,10 @@ class CloudBackend(Backend):
     def _ratios(self) -> tuple[str, ...]:
         return self.provider.ratios
 
+    def _requests(self, count: int) -> int:
+        """How many paid requests ``count`` pictures take."""
+        return count if self.api == "chat" or count > self.provider.max_n else 1
+
     def _inpaint_call(
         self,
         mode: str,
@@ -882,7 +904,7 @@ class CloudBackend(Backend):
         mask_png = imaging.mask_rgb(sent_mask, pad.width, pad.height)
         return (
             lambda: self._openrouter(full_prompt, [image_png, mask_png], pad.ratio, count),
-            count if self.api == "chat" else 1,
+            self._requests(count),
             self.api,
         )
 
@@ -892,7 +914,7 @@ class CloudBackend(Backend):
         full_prompt = prompt.strip() + (f" Avoid: {negative.strip()}." if negative.strip() else "")
         if self.provider.id == "openai":
             return lambda: self._openai_generate(full_prompt, ratio, count), 1
-        return lambda: self._openrouter(full_prompt, [], ratio, count), count if self.api == "chat" else 1
+        return lambda: self._openrouter(full_prompt, [], ratio, count), self._requests(count)
 
     def inpaint(
         self,
