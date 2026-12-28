@@ -592,7 +592,8 @@ class Box(tk.Frame):
 
 
 class Seg(tk.Canvas):
-    """A segmented control: one of ``items`` (key, label) is selected. 32 px tall."""
+    """A segmented control: one of ``items`` (key, label) is selected. 32 px tall, or that
+    much for each of ``rows``, for labels that are too long for one row."""
 
     H = px(32)
 
@@ -605,24 +606,31 @@ class Seg(tk.Canvas):
         size: int = 13,
         fit: bool = False,
         bg: str = BG,
+        rows: int = 1,
     ) -> None:
-        super().__init__(parent, width=width, height=self.H, bg=bg, bd=0, highlightthickness=0)
+        super().__init__(parent, width=width, height=self.H * rows, bg=bg, bd=0, highlightthickness=0)
+        self.rows = rows
         self.items, self.command, self.w, self.size, self.fit, self.bgc = list(items), command, width, size, fit, bg
         self.value: Any = self.items[0][0] if self.items else None
         f = fonts(self)
         self.f_on, self.f_off = (f.bold, f.body) if size == 13 else (f.small_bold, f.small)
         self.bind("<Button-1>", self._click)
-        self._cells: list[tuple[int, int]] = []
+        self._cells: list[tuple[int, int, int]] = []  # (row, x, width) of each item
         self._draw()
 
-    def _layout(self) -> list[tuple[int, int]]:
-        n, m = len(self.items), px(2)  # m: the inset round the segments and between them
+    def _layout(self) -> list[tuple[int, int, int]]:
+        per_row = math.ceil(len(self.items) / self.rows) or 1
+        starts = range(0, len(self.items), per_row)
+        return [(i // per_row, x, w) for i in starts for x, w in self._layout_row(self.items[i : i + per_row])]
+
+    def _layout_row(self, items: Sequence[tuple[Any, str]]) -> list[tuple[int, int]]:
+        n, m = len(items), px(2)  # m: the inset round the segments and between them
         inner = self.w - 2 * m - m * (n - 1)
         if not self.fit:
             edges = [round(inner * i / n) for i in range(n + 1)]
             return [(m + edges[i] + m * i, edges[i + 1] - edges[i]) for i in range(n)]
         pad = px(8) if self.size == 13 else px(4)
-        base = [self.f_on.measure(label) + 2 * pad for _k, label in self.items]
+        base = [self.f_on.measure(label) + 2 * pad for _k, label in items]
         extra = (inner - sum(base)) / n
         widths, x, out = [b + extra for b in base], float(m), []
         for w in widths:
@@ -633,15 +641,19 @@ class Seg(tk.Canvas):
     def _draw(self) -> None:
         self.delete("all")
         h, m = self.H, px(2)
-        self.create_image(0, 0, image=rrect(self.w, h, px(4), PANEL, self.bgc), anchor="nw")
+        self.create_image(0, 0, image=rrect(self.w, h * self.rows, px(4), PANEL, self.bgc), anchor="nw")
         self._cells = self._layout()
-        for (key, label), (x, w) in zip(self.items, self._cells, strict=False):
+        for (key, label), (row, x, w) in zip(self.items, self._cells, strict=False):
             on = key == self.value
             if on:
-                self.create_image(x, m, image=rrect(w, h - 2 * m, px(3), SEG_ON, PANEL), anchor="nw")
+                self.create_image(x, h * row + m, image=rrect(w, h - 2 * m, px(3), SEG_ON, PANEL), anchor="nw")
             font = self.f_on if on else self.f_off
             self.create_text(
-                x + w / 2, h / 2, text=ellipsize(label, font, w - px(4)), font=font, fill=TEXT if on else DIM
+                x + w / 2,
+                h * row + h / 2,
+                text=ellipsize(label, font, w - px(4)),
+                font=font,
+                fill=TEXT if on else DIM,
             )
 
     def set(self, key: Any) -> None:
@@ -658,8 +670,8 @@ class Seg(tk.Canvas):
             self.command(key)
 
     def _click(self, event) -> None:
-        for (key, _label), (x, w) in zip(self.items, self._cells, strict=False):
-            if x - 1 <= event.x < x + w + 1:
+        for (key, _label), (row, x, w) in zip(self.items, self._cells, strict=False):
+            if x - 1 <= event.x < x + w + 1 and event.y // self.H == row:
                 self.invoke(key)
                 return
 

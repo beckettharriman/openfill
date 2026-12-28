@@ -500,7 +500,7 @@ class EngineView(tk.Frame):
         box, self.provider = field(
             parent,
             "Service",
-            lambda b: ui.Seg(b, ui_text.PHOTOCRAFT_CLOUD_PROVIDERS, self._cloud_changed, CW, 12, fit=True),
+            lambda b: ui.Seg(b, ui_text.PHOTOCRAFT_CLOUD_PROVIDERS, self._cloud_changed, CW, 12, rows=2),
         )
         box.pack(fill="x", pady=ui.px((12, 0)))
         box, self.key = field(parent, "API key", lambda b: ui.Field(b, CW, ui_text.CLOUD_KEY_EMPTY, secret=True))
@@ -598,7 +598,9 @@ class EngineView(tk.Frame):
     def load_backend(self, settings) -> None:
         backend = settings.backend if settings.backend in ("comfyui", "remote", "cloud") else "comfyui"
         self.provider.set(
-            settings.cloud_provider if settings.cloud_provider in ("openrouter", "openai", "gemini") else "openrouter"
+            settings.cloud_provider
+            if settings.cloud_provider in ("openrouter", "trustedrouter", "openai", "gemini")
+            else "openrouter"
         )
         self.model.set(settings.cloud_model or "")
         self.url.set(settings.cloud_url or "")

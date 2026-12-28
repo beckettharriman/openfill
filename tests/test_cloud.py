@@ -1801,6 +1801,65 @@ class OpenRouterMultipleVariationsFallbackTests(CloudTestCase):
         self.assertEqual(len(result.images), 1)
 
 
+class TrustedRouterTests(CloudTestCase):
+    """OpenRouter's request shape at another service, one picture per request."""
+
+    def answer(self):
+        self.fake.json_route("/v1/images", {"data": [{"b64_json": b64(solid_png(30, 20, (10, 20, 30, 255)))}]})
+
+    def test_fill_sends_the_picture_and_the_mask(self):
+        self.answer()
+        request, _rgba, _mask = inpaint_request()
+        result = self.backend("trustedrouter", model="").inpaint(request)
+        self.assertEqual(len(result.images), 1)
+        (sent,) = self.fake.requests
+        self.assertEqual((sent["method"], sent["path"]), ("POST", "/v1/images"))
+        self.assertEqual(sent["headers"]["Authorization"], f"Bearer {KEY}")
+        self.assertEqual(sent["headers"]["X-Title"], "OpenFill")
+        self.assertEqual(sent["headers"]["Http-Referer"], "https://github.com/beckettharriman/openfill")
+        body = json.loads(sent["body"])
+        self.assertEqual(body["model"], "google/gemini-3.1-flash-image")
+        self.assertEqual((body["n"], body["aspect_ratio"]), (1, "3:2"))
+        self.assertIn("white in the second picture", body["prompt"])
+        self.assertEqual([r["type"] for r in body["input_references"]], ["image_url", "image_url"])
+
+    def test_each_variation_is_its_own_request(self):
+        self.answer()
+        backend = self.backend("trustedrouter", request_timeout=7)
+        request, _rgba, _mask = inpaint_request(batch=3)
+        self.assertEqual(len(backend.inpaint(request).images), 3)
+        self.assertEqual(backend._limit, 21)  # the time limit is per request
+        created = backend.txt2img(Txt2ImgRequest(768, 512, "a lighthouse", "", ModelSpec(), Sampling(batch=2)))
+        self.assertEqual(len(created.images), 2)
+        self.assertEqual([json.loads(r["body"])["n"] for r in self.fake.requests], [1] * 5)
+
+    def test_check_asks_about_the_key(self):
+        self.fake.json_route("/v1/key", {"data": {"limit_remaining": 4.5}})
+        health = self.backend("trustedrouter", model="").health()
+        self.assertTrue(health.ok, health.detail)
+        self.assertIn("4.50 credits", health.detail)
+        self.assertIn("Model: google/gemini-3.1-flash-image", health.detail)
+        self.assertEqual([r["path"] for r in self.fake.requests], ["/v1/key"])
+
+    def test_errors_link_to_its_own_pages(self):
+        for status, page in ((401, "trustedrouter.com/console/api-keys"), (402, "trustedrouter.com/console/credits")):
+            self.fake.json_route("/v1/images", {"error": {"message": "no"}}, status)
+            request, _rgba, _mask = inpaint_request()
+            with self.assertRaises(CloudError) as caught:
+                self.backend("trustedrouter").inpaint(request)
+            self.assertIn(page, str(caught.exception))
+
+    def test_another_services_key_is_not_used(self):
+        s = Settings(backend="cloud")
+        s.set_cloud("openrouter", "", "", KEY)
+        s.set_cloud("trustedrouter", "", "")
+        self.assertFalse(s.cloud_key_usable)
+        self.assertIn("not sent to TrustedRouter", s.cloud_key_problem())
+        self.assertEqual(s.active_url, "https://api.trustedrouter.com/v1")
+        self.assertEqual(s.cloud_note(), "Cloud: your image is sent to TrustedRouter.")
+        self.assertIn("eviltrustedrouter.com", cloud_note("trustedrouter", "https://eviltrustedrouter.com/v1"))
+
+
 class VerboseDebugDumpTests(CloudTestCase):
     def test_cloud_writes_redacted_request_response_and_raw_images_to_debug_dir(self):
         secret = "sk-or-v1-secret-token-value-1234567890"

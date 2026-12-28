@@ -51,7 +51,7 @@ EDITABLE = {
 # Values a choice setting may take here (anything else is refused, not saved).
 CHOICES = {
     "backend": lambda: {b.id for b in BACKENDS if b.photocraft},
-    "cloud_provider": lambda: {"openrouter", "openai", "gemini"},
+    "cloud_provider": lambda: {"openrouter", "trustedrouter", "openai", "gemini"},
     "cloud_mask_mode": lambda: {"second_image", "overlay"},
 }
 

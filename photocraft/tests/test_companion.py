@@ -3435,6 +3435,15 @@ class CloudCompanionTests(unittest.TestCase):
         self.assertTrue(self.app.check_backend().ok)
         self.assertEqual(fake.requests[-1]["headers"]["Authorization"], "Bearer sk-litellm-0123456789abcdef")
 
+    def test_trustedrouter_is_saved_from_the_page(self):
+        api, _warmed = self.api()
+        api.post("/api/settings", {"backend": "cloud", "cloud_provider": "trustedrouter", "cloud_api_key": self.KEY})
+        self.assertEqual(self.app.settings.cloud_provider, "trustedrouter")
+        self.assertTrue(self.app.settings.cloud_key_usable)
+        self.assertEqual(api.state()["cloud"]["note"], "Cloud: your image is sent to TrustedRouter.")
+        page = (ROOT / "photocraft" / "openfill_photocraft" / "static" / "index.html").read_text("utf-8")
+        self.assertIn('<option value="trustedrouter">TrustedRouter</option>', page)
+
     def test_service_answer_never_reaches_ghostscript(self):
         from PIL import EpsImagePlugin
 
@@ -3470,6 +3479,8 @@ console.log(JSON.stringify(out));
             ["openrouter", ""],
             ["openrouter", "https://evilopenrouter.ai/api/v1"],
             ["openrouter", "https://eu.openrouter.ai/api/v1"],
+            ["trustedrouter", ""],
+            ["trustedrouter", "https://eviltrustedrouter.com/v1"],
             ["openai", "https://user:hunter2@LLM.example.com:8443/v1"],
             ["openai", "http://localhost:4000/v1"],
             ["gemini", ""],
@@ -3519,6 +3530,18 @@ console.log(JSON.stringify(out));
             self.assertEqual(view.key.get(), "")
             self.assertIn("Saved", view.key.placeholder)
             self.assertEqual(view.note.cget("text"), "Cloud: your image is sent to OpenRouter.")
+            self.app.settings.set_cloud("trustedrouter", "", "")
+            view.load_backend(self.app.settings)
+            self.assertEqual(view.backend_values()[1]["cloud_provider"], "trustedrouter")
+            texts = [i for i in view.provider.find_all() if view.provider.type(i) == "text"]
+            shown = [view.provider.itemcget(i, "text") for i in texts]
+            for service, name in view.provider.items:
+                self.assertIn(name, shown)  # not cut off
+                row, x, width = view.provider._cells[[key for key, _ in view.provider.items].index(service)]
+                view.provider._click(SimpleNamespace(x=x + width // 2, y=view.provider.H * row + 5))
+                self.assertEqual(view.provider.get(), service)
+            view.provider.invoke("trustedrouter")
+            self.assertEqual(view.note.cget("text"), "Cloud: your image is sent to TrustedRouter.")
             view._show_backend("comfyui")
             root.update()
             self.assertTrue(view.local.winfo_ismapped())

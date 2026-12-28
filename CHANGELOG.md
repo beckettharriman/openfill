@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- TrustedRouter as an optional cloud service, in GIMP, PhotoCraft and Patchy. Pick it under Cloud service and paste your key. Fill, Remove, Expand and Create work as with OpenRouter; each variation is its own request. So far tested only against a local stand-in server. See [docs/cloud.md](docs/cloud.md).
+
 ## [2.0.0-beta.9] - 2026-12-20
 
 A maintenance release of beta.8: fixes for what people reported, nothing redesigned.
