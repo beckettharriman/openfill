@@ -4627,3 +4627,30 @@ class WebModelsListTests(unittest.TestCase):
         self.assertIn("Needs extra parts", page)
         self.assertIn("/api/models/nodes", page)
         self.assertIn("(r.partial||[]).length", page)
+
+    def test_setup_card_clears_once_any_runnable_model_such_as_lama_is_installed(self):
+        try:
+            from openfill_photocraft import bar as barmod
+            from openfill_photocraft import web
+        except ImportError:
+            self.skipTest("no tkinter")
+
+        captured = []
+        fake = barmod.Bar.__new__(barmod.Bar)
+        fake._setup_key = ()
+        fake._shown = {"setup": False}
+        fake.view = "models"
+        fake._build_setup = captured.append
+
+        # No runnable models at all -> "No models installed" setup card
+        fake._update_setup({"comfy_ok": True, "models": {}})
+        self.assertEqual(captured[-1][:4], ("models", "warn", barmod.WARN, "No models installed"))
+
+        # Only LaMa ("remove" capability, no "fill" model) installed -> setup card clears
+        fake._update_setup({"comfy_ok": True, "models": {"remove": [("lama-big", "LaMa")]}})
+        self.assertEqual(captured[-1], ())
+        self.assertFalse(fake._shown["setup"])
+
+        # Web page setupCard must likewise accept any usable model (or custom workflow), not only "fill"
+        page = (Path(web.__file__).with_name("static") / "index.html").read_text(encoding="utf-8")
+        self.assertIn("models.length&&!usable().length&&!customName", page)
