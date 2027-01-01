@@ -1683,7 +1683,7 @@ class Bar:
         elif facts.get("download"):
             d = facts["download"]
             key = ("download", "download", ACCENT, f"Downloading {short_name(d['name'])}", "You can keep working.", ())
-        elif facts.get("comfy_ok") and not (facts.get("models") or {}).get("fill"):
+        elif facts.get("comfy_ok") and not any((facts.get("models") or {}).values()):
             key = (
                 "models",
                 "warn",
